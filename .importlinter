@@ -1,0 +1,176 @@
+[importlinter]
+root_packages =
+    quantlab
+    tests
+include_external_packages = True
+
+# ------------------------------------------------------------------------------
+# Production contracts (ADR-007 Option B + ADR-014)
+# ------------------------------------------------------------------------------
+
+[importlinter:contract:schemas_is_leaf]
+name = Schemas is a leaf contract package
+type = forbidden
+source_modules =
+    quantlab.schemas
+forbidden_modules =
+    quantlab.api
+    quantlab.engine
+    quantlab.analytics
+    quantlab.market_data
+    fastapi
+    starlette
+    uvicorn
+    sqlalchemy
+    alembic
+    psycopg
+    pydantic_settings
+    pandas
+    numpy
+    scipy
+
+[importlinter:contract:engine_isolation]
+name = Quantitative engine isolation (ADR-002 / ADR-014)
+type = forbidden
+source_modules =
+    quantlab.engine
+forbidden_modules =
+    quantlab.api
+    quantlab.analytics
+    quantlab.market_data
+    quantlab.schemas
+    fastapi
+    starlette
+    uvicorn
+    sqlalchemy
+    alembic
+    psycopg
+    pydantic_settings
+    pandas
+    httpx
+    requests
+    urllib
+    socket
+    subprocess
+    sqlite3
+
+[importlinter:contract:analytics_isolation]
+name = Analytics isolation (pandas allowed, no API/DB/market_data/engine)
+type = forbidden
+source_modules =
+    quantlab.analytics
+forbidden_modules =
+    quantlab.api
+    quantlab.market_data
+    quantlab.engine
+    fastapi
+    starlette
+    uvicorn
+    sqlalchemy
+    alembic
+    psycopg
+    pydantic_settings
+
+[importlinter:contract:market_data_isolation]
+name = Market data isolation (no API/DB/engine/analytics)
+type = forbidden
+source_modules =
+    quantlab.market_data
+forbidden_modules =
+    quantlab.api
+    quantlab.engine
+    quantlab.analytics
+    fastapi
+    starlette
+    uvicorn
+    sqlalchemy
+    alembic
+    psycopg
+    pydantic_settings
+
+[importlinter:contract:api_core_isolation]
+name = API core config is a leaf package
+type = forbidden
+source_modules =
+    quantlab.api.core
+forbidden_modules =
+    quantlab.api.db
+    quantlab.api.routes
+    quantlab.api.services
+    quantlab.api.main
+    quantlab.engine
+    quantlab.analytics
+    quantlab.market_data
+    quantlab.schemas
+
+[importlinter:contract:api_db_isolation]
+name = API db depends only on core and schemas
+type = forbidden
+source_modules =
+    quantlab.api.db
+forbidden_modules =
+    quantlab.api.routes
+    quantlab.api.services
+    quantlab.api.main
+    quantlab.engine
+    quantlab.analytics
+    quantlab.market_data
+
+[importlinter:contract:api_services_isolation]
+name = API services cannot import routes or main
+type = forbidden
+source_modules =
+    quantlab.api.services
+forbidden_modules =
+    quantlab.api.routes
+    quantlab.api.main
+
+[importlinter:contract:api_routes_isolation]
+name = API routes must go through services (no direct engine/analytics/market_data/db)
+type = forbidden
+source_modules =
+    quantlab.api.routes
+forbidden_modules =
+    quantlab.engine
+    quantlab.analytics
+    quantlab.market_data
+    quantlab.api.db
+    quantlab.api.main
+
+[importlinter:contract:api_main_isolation]
+name = API main assembles core and routes only
+type = forbidden
+source_modules =
+    quantlab.api.main
+forbidden_modules =
+    quantlab.engine
+    quantlab.analytics
+    quantlab.market_data
+    quantlab.api.db
+
+[importlinter:contract:api_main_direct_isolation]
+name = API main does not directly import services or schemas
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    quantlab.api.main
+forbidden_modules =
+    quantlab.api.services
+    quantlab.schemas
+
+# ------------------------------------------------------------------------------
+# Test contracts (ADR-014 — separate from production)
+# ------------------------------------------------------------------------------
+
+[importlinter:contract:unit_tests_isolation]
+name = Unit tests remain zero-infrastructure (no api/web/db imports)
+type = forbidden
+source_modules =
+    tests.unit
+forbidden_modules =
+    quantlab.api
+    fastapi
+    starlette
+    sqlalchemy
+    alembic
+    psycopg
