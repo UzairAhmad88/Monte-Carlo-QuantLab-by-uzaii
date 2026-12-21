@@ -220,3 +220,8 @@ recorded for the original Step 1.7 fix (`vite-env.d.ts`, `App.tsx`, `main.tsx`, 
 
 **This disposition note does not mark Step 1.7 accepted.** It records that both low-severity conditions
 this audit raised have been addressed; the acceptance decision itself remains the project owner's.
+
+> **Current Git-state note (2026-12-21, post-audit):** §7 above records the historical Git state at the
+> time of the audit (`No commits yet on main`, no remote), prior to the owner-authorized initial push.
+> Current state: branch `main`, initial commit `0baa2a0d27cdd0f2c008981b44c04b6e44fa5b3d`, remote `origin`
+> (`UzairAhmad88/Monte-Carlo-QuantLab-by-uzaii`).

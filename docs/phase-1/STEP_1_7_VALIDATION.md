@@ -77,11 +77,16 @@ configuration occurred during this step.
 | 2 | `.claude/` directory itself remains un-ignored | `git check-ignore -v .claude/` | No match, exit `1` (confirms only the one file is excluded, not the directory) |
 | 3 | Neither file staged | `git diff --cached --stat` | Empty |
 | 4 | TypeScript check | `npx tsc -b` | Exit `0`, no output |
-| 5 | Production build | `npm run build` | `31 modules transformed`; `✓ built in 1.23s`; exit `0` |
+| 5 | Production build *(historical remediation run)* | `npm run build` | `31 modules transformed`; `✓ built in 1.23s`; exit `0` *(separate later verification run in bundle `evidence/housekeeping_evidence.txt` reports its own fresh build timing)* |
 | 6 | Build cache remains ignored after compiling | `git check-ignore -v apps/web/tsconfig.tsbuildinfo` (re-run immediately after step 5's `tsc -b`) | Still matched, exit `0` |
 | 7 | No application source/dependency/lockfile changed | File-mtime scan of `apps/web/src/`, `package.json`, `package-lock.json`, `vite.config.ts` | No file in this set newer than the start of this remediation |
 | 8 | Original Step 1.7 implementation byte-identical | `sha256sum` of all 7 originally-recorded files | Every hash matches the value recorded in §5 of this document exactly — `vite-env.d.ts`, `App.tsx`, `main.tsx`, `package.json`, `tsconfig.json`, `vite.config.ts`, `package-lock.json` |
-| 9 | No commits or remotes exist | `git status --short --branch`; `git remote -v` | `## No commits yet on main`; remotes empty |
+| 9 | No commits or remotes exist *(historical state at time of verification)* | `git status --short --branch`; `git remote -v` | `## No commits yet on main`; remotes empty |
+
+> **Current Git-state note (2026-12-21, post-remediation):** §6 and row 9 above record the historical Git
+> state at the time of those verification runs, prior to the owner-authorized initial push. Current state:
+> branch `main`, initial commit `0baa2a0d27cdd0f2c008981b44c04b6e44fa5b3d`, remote `origin`
+> (`UzairAhmad88/Monte-Carlo-QuantLab-by-uzaii`).
 
 **File changed by this remediation:** `.gitignore` only — two new entries appended
 (`.claude/launch.json` and `*.tsbuildinfo`), nothing removed or reordered. No application file, dependency,

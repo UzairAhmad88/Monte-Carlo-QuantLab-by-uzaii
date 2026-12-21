@@ -150,7 +150,12 @@ project references.
 | 6 | Build cache remains ignored after compiling | Re-ran `git check-ignore -v apps/web/tsconfig.tsbuildinfo` *after* the fresh `tsc -b` run above — still matches |
 | 7 | No application source/dependency/lockfile changed | File-mtime scan of `apps/web/src/`, `package.json`, `package-lock.json`, `vite.config.ts` — none touched by this remediation |
 | 8 | Original Step 1.7 implementation byte-identical | `sha256sum` of `vite-env.d.ts`, `App.tsx`, `main.tsx`, `package.json`, `tsconfig.json`, `vite.config.ts`, `package-lock.json` — every hash matches the value recorded in the original Step 1.7 evidence exactly |
-| 9 | No commits or remotes | `## No commits yet on main`; `git remote -v` empty |
+| 9 | No commits or remotes *(historical state at time of remediation)* | `## No commits yet on main`; `git remote -v` empty |
+
+> **Current Git-state note (2026-12-21, post-remediation):** Row 9 above reflects the historical Git state
+> before the owner-authorized initial push. Current state: branch `main`, initial commit
+> `0baa2a0d27cdd0f2c008981b44c04b6e44fa5b3d`, remote `origin`
+> (`UzairAhmad88/Monte-Carlo-QuantLab-by-uzaii`).
 
 **File changed by this remediation:** `.gitignore` only (two new entries appended). No other file was
 modified.
