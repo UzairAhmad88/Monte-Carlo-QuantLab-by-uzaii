@@ -263,7 +263,10 @@ class FxApiService:
         try:
             with self._session_factory() as session, session.begin():
                 job_repo = ImportJobRepository(session)
-                if not job_repo.try_claim(reg.job_id, now_utc=now):
+                claim_now = self._persistence._clock()
+                if claim_now.tzinfo is None:
+                    claim_now = claim_now.replace(tzinfo=UTC)
+                if not job_repo.try_claim(reg.job_id, now_utc=claim_now):
                     raise ImportJobConflictError(f"Import job {reg.job_id} could not be claimed.")
 
                 ds_repo = DatasetRepository(session)
@@ -346,6 +349,11 @@ class FxApiService:
                         for i in report.issues
                     ]
                 )
+                raw_completed = self._persistence._clock()
+                if raw_completed.tzinfo is None:
+                    raw_completed = raw_completed.replace(tzinfo=UTC)
+                # Ensure completed_at never precedes started_at/created_at even under minor clock jitter.
+                completed_at = max(raw_completed, claim_now)
                 job_repo.finalize_with_dataset(
                     reg.job_id,
                     dataset_id=dataset_id,
@@ -353,7 +361,7 @@ class FxApiService:
                     rows_received=len(report.records),
                     rows_accepted=report.accepted_count + report.warning_count,
                     rows_rejected=report.rejected_count,
-                    completed_at=now,
+                    completed_at=completed_at,
                 )
         except ImportJobConflictError as exc:
             raise ApiServiceError(409, "IMPORT_CONFLICT", str(exc)) from exc
