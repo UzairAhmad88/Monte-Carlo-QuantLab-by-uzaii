@@ -501,8 +501,13 @@ def test_concurrent_expired_lease_claim_and_idempotency(pg_engine, seed_refs) ->
     assert sum(1 for r in results if not r.already_existed) == 1
 
     # 2. Expired running lease: two concurrent workers cannot both claim it
-    reg = svc.register_import_job(provider_id=seed_refs["prov_id"])
+    # Register with an earlier deterministic UTC clock so created_at <= started_at
+    # <= claimed_at <= lease_expires_at < UTC_NOW satisfies all lifecycle CHECKs.
+    job_created_at = UTC_NOW - timedelta(seconds=120)
+    started_at = UTC_NOW - timedelta(seconds=70)
     expired = UTC_NOW - timedelta(seconds=10)
+    early_svc = MarketDataPersistenceService(session_factory, clock=lambda: job_created_at)
+    reg = early_svc.register_import_job(provider_id=seed_refs["prov_id"])
     with pg_engine.begin() as conn:
         conn.execute(
             text(
@@ -510,7 +515,7 @@ def test_concurrent_expired_lease_claim_and_idempotency(pg_engine, seed_refs) ->
                 "SET status = 'running', started_at = :t, claimed_at = :t, "
                 "lease_expires_at = :exp, retry_count = 1 WHERE id = :id"
             ),
-            {"t": expired - timedelta(seconds=60), "exp": expired, "id": reg.job_id},
+            {"t": started_at, "exp": expired, "id": reg.job_id},
         )
 
     def _claim(_: int) -> bool:

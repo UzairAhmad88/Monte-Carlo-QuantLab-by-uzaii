@@ -290,3 +290,111 @@ def test_observation_mapper_rejects_invalid_disposition() -> None:
     )
     with pytest.raises(ValueError, match="Invalid observation disposition"):
         observation_to_orm(obs, disposition="unknown")
+
+
+def test_persist_validated_dataset_flushes_parents_before_dependents() -> None:
+    """Regression test: parent Dataset and ValidationResult must flush before FKs."""
+    from unittest.mock import MagicMock, patch
+
+    from quantlab.api.services.market_data_persistence import MarketDataPersistenceService
+    from quantlab.market_data.normalization.service import NormalizationAndValidationReport
+
+    events: list[str] = []
+    mock_session = MagicMock()
+    mock_session.__enter__.return_value = mock_session
+    mock_session.__exit__.return_value = False
+    mock_session.begin.return_value.__enter__.return_value = None
+    mock_session.begin.return_value.__exit__.return_value = False
+
+    def _record_add(obj: object) -> None:
+        events.append(f"add:{type(obj).__name__}")
+
+    mock_session.add.side_effect = _record_add
+    mock_session.flush.side_effect = lambda: events.append("flush")
+    mock_factory = MagicMock(return_value=mock_session)
+
+    ds_id, vr_id, prov_id, inst_id, job_id = uuid4(), uuid4(), uuid4(), uuid4(), uuid4()
+    ds = Dataset(
+        id=ds_id,
+        parent_dataset_id=None,
+        version_number=1,
+        instrument_id=inst_id,
+        provider_id=prov_id,
+        data_origin=DataOrigin.USER_CSV,
+        temporal_class=TemporalClass.HISTORICAL,
+        is_synthetic=False,
+        frequency=Frequency.D1,
+        adjustment_method=AdjustmentMethod.RAW,
+        quote_currency="PKR",
+        effective_source_timezone="UTC",
+        effective_calendar_id="PSX",
+        effective_bar_label_convention=BarLabelConvention.OPEN,
+        effective_bar_convention_status=BarConventionStatus.CONFIRMED,
+        content_hash=HASH_A,
+        retrieved_at=UTC_NOW,
+    )
+    pr = ProvenanceRecord(
+        id=uuid4(),
+        dataset_id=ds_id,
+        data_origin=DataOrigin.USER_CSV,
+        temporal_class=TemporalClass.HISTORICAL,
+        is_synthetic=False,
+        provider_id=prov_id,
+        source_reference="test:flush-order",
+        content_hash=HASH_A,
+        created_at=UTC_NOW,
+    )
+    vr = ValidationResult(
+        id=vr_id,
+        dataset_id=ds_id,
+        validator_version="1.0.0",
+        outcome=ValidationOutcome.VALID,
+        critical_count=0,
+        high_count=0,
+        medium_count=0,
+        low_count=0,
+        checked_at=UTC_NOW,
+    )
+    report = NormalizationAndValidationReport(
+        dataset_id=ds_id,
+        validation_result=vr,
+        issues=(),
+        issues_truncated=False,
+        total_issue_count=0,
+        observations=(),
+        accepted_count=0,
+        warning_count=0,
+        quarantined_count=0,
+        rejected_count=0,
+        effective_bar_convention_status=BarConventionStatus.CONFIRMED,
+    )
+
+    svc = MarketDataPersistenceService(mock_factory, clock=lambda: UTC_NOW)
+    with (
+        patch(
+            "quantlab.api.services.market_data_persistence.ImportJobRepository.try_claim",
+            return_value=True,
+        ),
+        patch(
+            "quantlab.api.services.market_data_persistence.ImportJobRepository.finalize_with_dataset",
+            return_value=True,
+        ),
+        patch(
+            "quantlab.api.services.market_data_persistence.ObservationRepository.bulk_insert",
+            return_value=0,
+        ),
+        patch(
+            "quantlab.api.services.market_data_persistence.ValidationRepository.bulk_insert_issues",
+            return_value=0,
+        ),
+    ):
+        svc.persist_validated_dataset(job_id=job_id, dataset=ds, provenance=pr, report=report)
+
+    assert events == [
+        "add:DatasetModel",
+        "flush",
+        "add:ProvenanceRecordModel",
+        "add:ValidationResultModel",
+        "flush",
+        "add:ValidationRunSummaryModel",
+    ]

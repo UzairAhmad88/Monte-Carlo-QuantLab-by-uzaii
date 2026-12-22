@@ -261,6 +261,10 @@ class MarketDataPersistenceService:
 
                         ds_repo = DatasetRepository(session)
                         ds_repo.add_dataset(dataset_to_orm(dataset))
+                        # Flush parent Dataset before dependent ProvenanceRecord /
+                        # OhlcvObservation / ValidationResult inserts (models have no
+                        # ORM relationship() edges for unit-of-work ordering).
+                        session.flush()
                         ds_repo.add_provenance(provenance_to_orm(provenance))
 
                         obs_repo = ObservationRepository(session)
@@ -268,6 +272,8 @@ class MarketDataPersistenceService:
 
                         val_repo = ValidationRepository(session)
                         val_repo.add_result(validation_result_to_orm(report.validation_result))
+                        # Flush parent ValidationResult before companion summary & issues.
+                        session.flush()
                         val_repo.add_summary(
                             ValidationRunSummaryModel(
                                 validation_result_id=report.validation_result.id,
@@ -399,6 +405,8 @@ class MarketDataPersistenceService:
         with self._session_factory() as session, session.begin():
             val_repo = ValidationRepository(session)
             val_repo.add_result(validation_result_to_orm(report.validation_result))
+            # Flush parent ValidationResult before companion summary & issues.
+            session.flush()
             val_repo.add_summary(
                 ValidationRunSummaryModel(
                     validation_result_id=report.validation_result.id,
