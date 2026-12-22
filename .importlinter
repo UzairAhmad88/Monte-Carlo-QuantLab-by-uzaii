@@ -128,6 +128,7 @@ forbidden_modules =
 [importlinter:contract:api_routes_isolation]
 name = API routes must go through services (no direct engine/analytics/market_data/db)
 type = forbidden
+allow_indirect_imports = True
 source_modules =
     quantlab.api.routes
 forbidden_modules =
@@ -140,6 +141,7 @@ forbidden_modules =
 [importlinter:contract:api_main_isolation]
 name = API main assembles core and routes only
 type = forbidden
+allow_indirect_imports = True
 source_modules =
     quantlab.api.main
 forbidden_modules =

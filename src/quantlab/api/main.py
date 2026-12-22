@@ -9,6 +9,8 @@ from quantlab.api.core.config import Settings, settings
 from quantlab.api.core.lifecycle import run_shutdown_hooks
 from quantlab.api.routes.health import router as health_router
 from quantlab.api.routes.instruments import router as instruments_router
+from quantlab.api.routes.market_data import import_jobs_router, instrument_obs_router
+from quantlab.api.routes.market_data import router as market_data_router
 
 
 @asynccontextmanager
@@ -46,6 +48,9 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
 
     application.include_router(health_router)
     application.include_router(instruments_router, prefix=cfg.api_prefix)
+    application.include_router(market_data_router, prefix=cfg.api_prefix)
+    application.include_router(import_jobs_router, prefix=cfg.api_prefix)
+    application.include_router(instrument_obs_router, prefix=cfg.api_prefix)
 
     @application.get("/")
     def root():
