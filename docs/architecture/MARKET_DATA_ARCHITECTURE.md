@@ -5,14 +5,24 @@ This document reviews and confirms the architecture already specified in
 `docs/market-data/PROVIDER_ADAPTER_SPECIFICATION.md`, adding the system-architecture framing this step
 requires (how it fits the rest of the platform) rather than re-deriving the pipeline from scratch.
 
-## 1. Confirmation: the Step 0.3 pipeline is provider-independent and structurally sound
+## 1. Market-data pipeline architecture (**ADR-016 Accepted 2026-12-22**)
 
-The five-stage pipeline (adapters → normalization → validation → storage → [entitlement | calculations],
-`docs/market-data/MARKET_DATA_STRATEGY.md §2`) is **reviewed and confirmed appropriate**, for a specific
-architectural reason worth stating explicitly: it puts exactly **one** normalization implementation and
-**one** validation implementation between *every* source (CSV, synthetic, Binance, any future PSX/XAUUSD
-vendor) and the canonical model, so a new provider is added by writing an adapter alone
-(`docs/market-data/PROVIDER_ADAPTER_SPECIFICATION.md §1`) — confirmed, not newly decided here.
+*Historical note:* During Step 0.3, `docs/market-data/MARKET_DATA_STRATEGY.md §2` proposed a five-stage
+pipeline draft (`adapters → normalization → validation → storage → [entitlement | calculations]`). That
+five-stage wording is **superseded** by the owner-approved **ADR-016 six-stage architecture**
+(`2026-12-22`, full text in `docs/architecture/ARCHITECTURAL_DECISION_REGISTER.md`):
+
+1. **Source acquisition** — CSV uploads, synthetic data, and appropriately licensed market-data providers (`ADR-008`).
+2. **Raw ingestion** — preserve original payloads where applicable, source metadata, source timestamps, source identity, and ingestion attribution without silently overwriting source information.
+3. **Normalization** — convert incoming data into provider-independent canonical schemas, preserving original source timestamps separately from normalized timestamps and respecting declared timezone, frequency, and bar-label conventions.
+4. **Data quality validation** — validate duplicates, missing values, ordering, timestamp integrity, and financial constraints; record outcomes and issues; **never silently repair** invalid or questionable observations; quarantine or reject according to explicit policy.
+5. **Persistence and provenance** — use the approved PostgreSQL architecture (`ADR-010`) and entity immutability rules (`ADR-018`) to preserve dataset identity, source attribution, provenance, and validation history.
+6. **Historical retrieval for analytics** — supply only analytically eligible observations to quantitative calculations; never expose quarantined or rejected observations as valid market data; preserve dataset identity and provenance.
+
+This preserves the core provider-independence principle established in Step 0.3: exactly **one**
+normalization implementation and **one** validation implementation sit between every source (CSV,
+synthetic, Binance, any future PSX/XAUUSD vendor) and the canonical model, so a new provider is added by
+writing an adapter alone (`docs/market-data/PROVIDER_ADAPTER_SPECIFICATION.md §1`).
 
 ## 2. Market-data ingestion flow (Diagram 4)
 

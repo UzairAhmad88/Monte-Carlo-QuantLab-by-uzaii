@@ -72,3 +72,94 @@ jobs:
 
       - name: Build production frontend bundle
         run: npm run build
+
+  postgres-integration:
+    name: PostgreSQL 16 Integration (Migrations / Roles / Triggers / Concurrency)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: quantlab_ci
+          POSTGRES_USER: postgres
+          # Ephemeral loopback-only CI container password (never used outside this runner job).
+          POSTGRES_PASSWORD: ci_ephemeral_postgres_only
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d quantlab_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.7"
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install Python dependencies from lockfile
+        run: uv sync --frozen --extra dev
+
+      - name: Provision isolated PostgreSQL 16 roles and verify server version
+        env:
+          PGPASSWORD: ci_ephemeral_postgres_only
+        run: |
+          set -euo pipefail
+          MIGRATOR_PASSWORD="$(openssl rand -hex 24)"
+          APP_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::${MIGRATOR_PASSWORD}"
+          echo "::add-mask::${APP_PASSWORD}"
+          psql -h 127.0.0.1 -p 5432 -U postgres -d quantlab_ci -c "SELECT version();"
+          psql -h 127.0.0.1 -p 5432 -U postgres -d quantlab_ci \
+            -v ON_ERROR_STOP=1 \
+            -v owner_role=quantlab_owner \
+            -v migrator_role=quantlab_migrator \
+            -v migrator_password="${MIGRATOR_PASSWORD}" \
+            -v app_role=quantlab_app \
+            -v app_password="${APP_PASSWORD}" \
+            -f infrastructure/database/bootstrap_roles.sql
+          {
+            echo "MIGRATION_SET_ROLE=quantlab_owner"
+            echo "QUANTLAB_APPLY_ROLE_GRANTS=true"
+            echo "MIGRATION_DATABASE_URL=postgresql+psycopg://quantlab_migrator:${MIGRATOR_PASSWORD}@127.0.0.1:5432/quantlab_ci"
+            echo "TEST_DATABASE_URL=postgresql+psycopg://quantlab_migrator:${MIGRATOR_PASSWORD}@127.0.0.1:5432/quantlab_ci"
+            echo "TEST_APP_DATABASE_URL=postgresql+psycopg://quantlab_app:${APP_PASSWORD}@127.0.0.1:5432/quantlab_ci"
+          } >> "${GITHUB_ENV}"
+
+      - name: Run Alembic migrations against isolated PostgreSQL 16
+        run: uv run --frozen --extra dev alembic upgrade head
+
+      - name: Run PostgreSQL 16 integration tests
+        run: uv run --frozen --extra dev pytest tests/integration/postgres/ -v --tb=short
+
+      - name: Run full backend test suite with PostgreSQL 16 active
+        run: uv run --frozen --extra dev pytest -v
+
+      - name: Enforce import boundaries (import-linter)
+        run: uv run --frozen --extra dev lint-imports
+
+      - name: Run Ruff checks on Step 2.6 files
+        run: >-
+          uv run --frozen --extra dev ruff check
+          alembic/env.py
+          src/quantlab/api/db
+          src/quantlab/api/core/lifecycle.py
+          src/quantlab/api/services/market_data_persistence.py
+          src/quantlab/api/services/historical_retrieval.py
+          src/quantlab/api/main.py
+          tests/integration/test_lazy_engine.py
+          tests/integration/test_persistence_mappers.py
+          tests/integration/test_import_job_lifecycle.py
+          tests/integration/postgres/

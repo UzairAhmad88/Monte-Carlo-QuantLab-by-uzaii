@@ -209,4 +209,4 @@ def test_root_and_instruments_preserved_with_create_app():
 
     instruments = client.get("/api/v1/instruments")
     assert instruments.status_code == 200
-    assert len(instruments.json()) == 9
+    assert len(instruments.json()) == 7  # ADR-006 v1 universe (AAPL, EURUSD removed)
