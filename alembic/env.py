@@ -69,6 +69,9 @@ def run_migrations_online() -> None:
             if not re.fullmatch(r"[a-z_][a-z0-9_]*", set_role):
                 raise ValueError(f"Invalid MIGRATION_SET_ROLE identifier: {set_role!r}")
             connection.execute(text(f"SET ROLE {set_role}"))
+            # End SQLAlchemy 2.x autobegin transaction so Alembic's begin_transaction()
+            # owns and commits the migration transaction instead of rolling back on exit.
+            connection.commit()
         context.configure(
             connection=connection,
             target_metadata=target_metadata,

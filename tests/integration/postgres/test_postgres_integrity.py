@@ -84,6 +84,41 @@ def pg_engine():
     eng.dispose()
 
 
+def test_schema_tables_and_alembic_head_persisted(pg_engine) -> None:
+    expected_tables = {
+        "exchanges",
+        "markets",
+        "instruments",
+        "data_providers",
+        "data_sources",
+        "currency_pairs",
+        "datasets",
+        "ohlcv_observations",
+        "fx_rates",
+        "data_import_jobs",
+        "validation_results",
+        "validation_run_summaries",
+        "data_quality_issues",
+        "provenance_records",
+    }
+    with pg_engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = :schema AND table_type = 'BASE TABLE'"
+            ),
+            {"schema": QUANTLAB_SCHEMA},
+        ).scalars().all()
+        actual_tables = set(rows)
+        missing = expected_tables - actual_tables
+        assert not missing, f"Missing tables in {QUANTLAB_SCHEMA}: {sorted(missing)}"
+
+        version = conn.execute(
+            text(f"SELECT version_num FROM {QUANTLAB_SCHEMA}.alembic_version")
+        ).scalar_one()
+        assert version == "0003_role_privileges"
+
+
 @pytest.fixture(scope="module")
 def seed_refs(pg_engine):
     ex_id, mkt_id, inst_id, prov_id = uuid4(), uuid4(), uuid4(), uuid4()
@@ -409,21 +444,27 @@ def test_tx2_rollback_records_tx3_failure_with_no_orphan_dataset(pg_engine, seed
 def test_non_owner_app_role_cannot_disable_triggers_or_mutate_immutable() -> None:
     app_eng = create_engine(TEST_APP_DB_URL, future=True)
     try:
+        # Verify runtime role sees the migrated schema (never pass vacuously on UndefinedTable)
+        with app_eng.connect() as conn:
+            count = conn.execute(
+                text(f"SELECT count(*) FROM {QUANTLAB_SCHEMA}.exchanges")
+            ).scalar_one()
+            assert count >= 0
         # Runtime role cannot create schemas (database-level privilege)
-        with pytest.raises(DBAPIError), app_eng.begin() as conn:
+        with pytest.raises(DBAPIError, match="permission denied"), app_eng.begin() as conn:
             conn.execute(text("CREATE SCHEMA unauthorized_app_schema"))
         # Runtime role cannot disable triggers
-        with pytest.raises(DBAPIError), app_eng.begin() as conn:
+        with pytest.raises(DBAPIError, match="must be owner|permission denied"), app_eng.begin() as conn:
             conn.execute(
                 text(
                     f"ALTER TABLE {QUANTLAB_SCHEMA}.datasets "
                     "DISABLE TRIGGER trg_datasets_immutable_row"
                 )
             )
-        with pytest.raises(DBAPIError), app_eng.begin() as conn:
+        with pytest.raises(DBAPIError, match="permission denied|ADR-018"), app_eng.begin() as conn:
             conn.execute(text(f"TRUNCATE TABLE {QUANTLAB_SCHEMA}.datasets"))
         # Runtime role cannot write to reference tables
-        with pytest.raises(DBAPIError), app_eng.begin() as conn:
+        with pytest.raises(DBAPIError, match="permission denied"), app_eng.begin() as conn:
             conn.execute(
                 text(
                     f"INSERT INTO {QUANTLAB_SCHEMA}.exchanges (id, code, name, timezone, calendar_id) "
@@ -433,7 +474,7 @@ def test_non_owner_app_role_cannot_disable_triggers_or_mutate_immutable() -> Non
             )
         # Runtime role cannot UPDATE/DELETE ValidationResult or ValidationRunSummary
         for tbl in ("validation_results", "validation_run_summaries"):
-            with pytest.raises(DBAPIError), app_eng.begin() as conn:
+            with pytest.raises(DBAPIError, match="permission denied|ADR-018"), app_eng.begin() as conn:
                 conn.execute(text(f"DELETE FROM {QUANTLAB_SCHEMA}.{tbl}"))
     finally:
         app_eng.dispose()
