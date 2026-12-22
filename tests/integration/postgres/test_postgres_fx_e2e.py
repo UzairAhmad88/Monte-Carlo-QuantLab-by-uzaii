@@ -202,10 +202,12 @@ def test_fx_csv_upload_retrieve_direction_and_null_daily_pagination(pg_fx_client
     assert daily_body["observations_persisted"] == 3
 
     # Verify raw PostgreSQL rows keep ts_utc IS NULL (never fabricated midnight)
+    # and exact issue_codes: UNCONFIRMED_DAILY_CONVENTION (HIGH) quarantines all 3 rows,
+    # while DUPLICATE_FX_SESSION_DATE (HIGH) is flagged ONLY on subsequent duplicate row 2.
     with eng.connect() as conn:
         raw_rows = conn.execute(
             text(
-                f"SELECT source_row_number, ts_utc, session_date, disposition "
+                f"SELECT source_row_number, ts_utc, session_date, disposition, issue_codes "
                 f"FROM {QUANTLAB_SCHEMA}.fx_rates "
                 f"WHERE dataset_id = :ds_id ORDER BY source_row_number ASC"
             ),
@@ -218,9 +220,17 @@ def test_fx_csv_upload_retrieve_direction_and_null_daily_pagination(pg_fx_client
             "2026-12-20",
             "2026-12-21",
         ]
-        assert raw_rows[0].disposition == "accepted"
-        assert raw_rows[1].disposition == "quarantined"
-        assert raw_rows[2].disposition == "accepted"
+        assert [row.disposition for row in raw_rows] == [
+            "quarantined",
+            "quarantined",
+            "quarantined",
+        ]
+        assert list(raw_rows[0].issue_codes) == ["UNCONFIRMED_DAILY_CONVENTION"]
+        assert list(raw_rows[1].issue_codes) == [
+            "UNCONFIRMED_DAILY_CONVENTION",
+            "DUPLICATE_FX_SESSION_DATE",
+        ]
+        assert list(raw_rows[2].issue_codes) == ["UNCONFIRMED_DAILY_CONVENTION"]
 
     # Unconfirmed daily bars return empty in eligible mode
     elig_daily = client.get(f"/api/v1/fx/rates?dataset_id={daily_ds_id}&mode=eligible")
@@ -244,7 +254,8 @@ def test_fx_csv_upload_retrieve_direction_and_null_daily_pagination(pg_fx_client
     assert dp1_item["ts_utc"] is None
     assert dp1_item["session_date"] == "2026-12-20"
     assert dp1_item["source_row_number"] == 1
-    assert dp1_item["disposition"] == "accepted"
+    assert dp1_item["disposition"] == "quarantined"
+    assert dp1_item["issue_codes"] == ["UNCONFIRMED_DAILY_CONVENTION"]
     dc1 = dp1.json()["next_cursor"]
     assert dc1 is not None
 
@@ -258,6 +269,10 @@ def test_fx_csv_upload_retrieve_direction_and_null_daily_pagination(pg_fx_client
     assert dp2_item["session_date"] == "2026-12-20"
     assert dp2_item["source_row_number"] == 2
     assert dp2_item["disposition"] == "quarantined"
+    assert dp2_item["issue_codes"] == [
+        "UNCONFIRMED_DAILY_CONVENTION",
+        "DUPLICATE_FX_SESSION_DATE",
+    ]
     dc2 = dp2.json()["next_cursor"]
     assert dc2 is not None
 
@@ -270,7 +285,8 @@ def test_fx_csv_upload_retrieve_direction_and_null_daily_pagination(pg_fx_client
     assert dp3_item["ts_utc"] is None
     assert dp3_item["session_date"] == "2026-12-21"
     assert dp3_item["source_row_number"] == 3
-    assert dp3_item["disposition"] == "accepted"
+    assert dp3_item["disposition"] == "quarantined"
+    assert dp3_item["issue_codes"] == ["UNCONFIRMED_DAILY_CONVENTION"]
     assert dp3.json()["next_cursor"] is None
 
     # Inverse direction returns empty for daily dataset too
