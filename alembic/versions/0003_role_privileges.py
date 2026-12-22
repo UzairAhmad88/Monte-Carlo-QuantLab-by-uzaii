@@ -1,7 +1,7 @@
 """Environment-gated least-privilege grants for ``quantlab_app`` runtime role (OD-2.6-01).
 
 Revision ID: 0003_role_privileges
-Revises: 0002_immutability_triggers_and_guards
+Revises: 0002_immutability_triggers
 Create Date: 2026-12-22
 
 IMPORTANT: No passwords are embedded in this migration. Infrastructure bootstrap
@@ -15,7 +15,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision: str = "0003_role_privileges"
-down_revision: str | None = "0002_immutability_triggers_and_guards"
+down_revision: str | None = "0002_immutability_triggers"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
