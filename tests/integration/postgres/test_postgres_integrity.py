@@ -11,6 +11,7 @@ Required environment variables to execute:
 """
 
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -18,7 +19,7 @@ from uuid import uuid4
 
 import pytest
 from alembic.config import Config
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import sessionmaker
 
@@ -68,6 +69,17 @@ def pg_engine():
     os.environ["MIGRATION_DATABASE_URL"] = TEST_DB_URL
     command.upgrade(cfg, "head")
     eng = create_engine(TEST_DB_URL, pool_pre_ping=True, future=True)
+    set_role = os.getenv("MIGRATION_SET_ROLE", "").strip()
+    if set_role:
+        if not re.fullmatch(r"[a-z_][a-z0-9_]*", set_role):
+            raise ValueError(f"Invalid MIGRATION_SET_ROLE identifier: {set_role!r}")
+
+        @event.listens_for(eng, "connect")
+        def _set_role_on_connect(dbapi_conn, _conn_record) -> None:
+            with dbapi_conn.cursor() as cur:
+                cur.execute(f"SET ROLE {set_role}")
+            dbapi_conn.commit()
+
     yield eng
     eng.dispose()
 
@@ -397,6 +409,10 @@ def test_tx2_rollback_records_tx3_failure_with_no_orphan_dataset(pg_engine, seed
 def test_non_owner_app_role_cannot_disable_triggers_or_mutate_immutable() -> None:
     app_eng = create_engine(TEST_APP_DB_URL, future=True)
     try:
+        # Runtime role cannot create schemas (database-level privilege)
+        with pytest.raises(DBAPIError), app_eng.begin() as conn:
+            conn.execute(text("CREATE SCHEMA unauthorized_app_schema"))
+        # Runtime role cannot disable triggers
         with pytest.raises(DBAPIError), app_eng.begin() as conn:
             conn.execute(
                 text(

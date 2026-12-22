@@ -13,6 +13,10 @@ CREATE ROLE :app_role LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWO
 
 GRANT :owner_role TO :migrator_role;
 
+SELECT current_database() AS db_name \gset
+GRANT CREATE ON DATABASE :"db_name" TO :owner_role;
+REVOKE CREATE ON DATABASE :"db_name" FROM :app_role;
+
 CREATE SCHEMA IF NOT EXISTS quantlab AUTHORIZATION :owner_role;
 REVOKE ALL ON SCHEMA quantlab FROM PUBLIC;
 REVOKE ALL ON SCHEMA public FROM :app_role;
