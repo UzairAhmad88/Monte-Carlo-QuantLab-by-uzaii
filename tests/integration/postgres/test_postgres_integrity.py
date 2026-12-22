@@ -529,16 +529,20 @@ def test_concurrent_expired_lease_claim_and_idempotency(pg_engine, seed_refs) ->
     assert claims.count(True) == 1
     assert claims.count(False) == 1
 
-    # 3. Stale job reaching max_retries transitions to terminal failed
+    # 3. Stale job reaching max_retries transitions to terminal failed.
+    # Evaluate recovery after the winning 300s lease has genuinely expired so
+    # created_at <= started_at <= claimed_at <= lease_expires_at < recovery_now.
     with pg_engine.begin() as conn:
         conn.execute(
             text(
                 f"UPDATE {QUANTLAB_SCHEMA}.data_import_jobs "
-                "SET lease_expires_at = :exp, retry_count = 3 WHERE id = :id"
+                "SET retry_count = 3 WHERE id = :id"
             ),
-            {"exp": UTC_NOW - timedelta(seconds=5), "id": reg.job_id},
+            {"id": reg.job_id},
         )
-    recovery = svc.recover_stale_import_jobs(max_retries=3)
+    recovery_now = UTC_NOW + timedelta(seconds=305)
+    recovery_svc = MarketDataPersistenceService(session_factory, clock=lambda: recovery_now)
+    recovery = recovery_svc.recover_stale_import_jobs(max_retries=3)
     assert recovery.failed_exceeded_retries >= 1
     with session_factory() as s:
         job = s.get(DataImportJobModel, reg.job_id)
