@@ -116,7 +116,7 @@ def test_schema_tables_and_alembic_head_persisted(pg_engine) -> None:
         version = conn.execute(
             text(f"SELECT version_num FROM {QUANTLAB_SCHEMA}.alembic_version")
         ).scalar_one()
-        assert version == "0003_role_privileges"
+        assert version == "0004_fx_rate_audit_cols"
 
 
 @pytest.fixture(scope="module")

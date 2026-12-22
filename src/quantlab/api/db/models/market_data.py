@@ -15,7 +15,6 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
-    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -235,18 +234,47 @@ class OhlcvObservationModel(Base):
 
 
 class FxRateModel(Base):
-    """Immutable provenance-tagged FX rate observation (``rate = quote / base``)."""
+    """Immutable provenance-tagged FX rate observation (``rate = quote / base``).
+
+    Preserves audit fields (``source_row_number``, ``session_date``,
+    ``disposition``, ``issue_codes``) and allows duplicate/unresolved rows when
+    quarantined or rejected, matching ``OhlcvObservationModel`` (ADR-018).
+    """
 
     __tablename__ = "fx_rates"
     __table_args__ = (
-        UniqueConstraint(
+        CheckConstraint("source_row_number >= 1", name="source_row_number_positive"),
+        CheckConstraint("length(source_timestamp) >= 1", name="source_timestamp_non_empty"),
+        _finite_pos_check("rate", "rate_positive_finite"),
+        CheckConstraint(
+            "disposition IN ('accepted','warning','quarantined','rejected')",
+            name="disposition",
+        ),
+        Index("ix_fx_rates_dataset_source_row", "dataset_id", "source_row_number"),
+        Index(
+            "ix_fx_rates_dataset_session_date",
+            "dataset_id",
+            "session_date",
+            postgresql_where=text("session_date IS NOT NULL"),
+        ),
+        Index(
+            "uq_fx_rates_eligible_ts_utc",
             "dataset_id",
             "currency_pair_id",
             "ts_utc",
-            name="uq_fx_rates_dataset_pair_ts_utc",
+            unique=True,
+            postgresql_where=text("ts_utc IS NOT NULL AND disposition IN ('accepted','warning')"),
         ),
-        CheckConstraint("length(source_timestamp) >= 1", name="source_timestamp_non_empty"),
-        _finite_pos_check("rate", "rate_positive_finite"),
+        Index(
+            "uq_fx_rates_eligible_null_ts_session_date",
+            "dataset_id",
+            "currency_pair_id",
+            "session_date",
+            unique=True,
+            postgresql_where=text(
+                "ts_utc IS NULL AND session_date IS NOT NULL AND disposition IN ('accepted','warning')"
+            ),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
@@ -262,8 +290,14 @@ class FxRateModel(Base):
         nullable=False,
         index=True,
     )
-    ts_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    source_row_number: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
+    ts_utc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    session_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     source_timestamp: Mapped[str] = mapped_column(Text, nullable=False)
     source_tz: Mapped[str | None] = mapped_column(Text, nullable=True)
     rate: Mapped[Decimal] = mapped_column(Numeric(64, 18), nullable=False)
     is_inverted: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    disposition: Mapped[str] = mapped_column(Text, nullable=False, server_default="accepted")
+    issue_codes: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )

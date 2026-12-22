@@ -54,6 +54,7 @@ def test_alembic_revision_chain_and_schema_qualification() -> None:
         "0001_initial_market_data_schema.py",
         "0002_immutability_triggers_and_guards.py",
         "0003_role_privileges.py",
+        "0004_fx_rate_audit_cols.py",
     ]
     for f in files:
         text = f.read_text(encoding="utf-8")
@@ -68,7 +69,7 @@ def test_alembic_revision_ids_fit_varchar_32_and_graph_is_valid() -> None:
     revisions = list(script.walk_revisions())
     rev_ids = [r.revision for r in revisions]
 
-    assert len(rev_ids) == 3
+    assert len(rev_ids) == 4
     for rev in revisions:
         assert len(rev.revision) <= 32, (
             f"Revision ID {rev.revision!r} exceeds VARCHAR(32) ({len(rev.revision)} chars)."
@@ -83,4 +84,5 @@ def test_alembic_revision_ids_fit_varchar_32_and_graph_is_valid() -> None:
         "0001_initial_market_data_schema",
         "0002_immutability_triggers",
         "0003_role_privileges",
+        "0004_fx_rate_audit_cols",
     ]
