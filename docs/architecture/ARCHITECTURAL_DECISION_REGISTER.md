@@ -13,7 +13,7 @@ silently approving, the existing ones relevant to this step.
 | ADR-002 (independent quant engine) | Accepted (inherited) | Confirmed and detailed (`QUANT_ENGINE_ARCHITECTURE.md §1`) |
 | ADR-007 (quantlab namespace) | **Accepted (2026-12-21, Phase 1 Step 1.3)** | Owner-approved with the Option B package organization (`core/db/routes/services` nested under `api/`); implemented in `docs/phase-1/STEP_1_3_NAMESPACE_MIGRATION.md`. This status update reflects only ADR-007's own approval — ADR-014, ADR-015, and ADR-019 below remain `Proposed`, unaffected by this change |
 | ADR-009 (JobRunner; defer Celery) | Proposed | Detailed and confirmed (`SIMULATION_EXECUTION_ARCHITECTURE.md §8`); see also ADR-017 below, which refines rather than replaces it |
-| ADR-010 (PostgreSQL first; evaluate TimescaleDB) | Proposed | Confirmed with a concretely re-examined reason (`DATABASE_AND_PERSISTENCE_ARCHITECTURE.md §2`) |
+| ADR-010 (PostgreSQL first; evaluate TimescaleDB) | **Accepted (2026-12-22)** | Owner-approved in `docs/DECISIONS.md`; standard PostgreSQL + SQLAlchemy 2.x + Alembic, TimescaleDB deferred. *(ADR-016 and ADR-018 were subsequently accepted separately on 2026-12-22)* |
 | ADR-011 (ECharts) | Proposed | Confirmed (`FRONTEND_ARCHITECTURE.md §5`) |
 | ADR-012 (reproducibility manifest) | Proposed | Confirmed and extended with model-versioning detail (`QUANT_ENGINE_ARCHITECTURE.md §6`) |
 
@@ -104,26 +104,46 @@ conflicting assumption was found between them.**
 - **Implementation phase**: Phase 1 (contract documented and enforced by code review/tests), applied from
   Phase 3 onward (first real engine code beyond the current prototypes).
 
-## ADR-016 — Market-data pipeline stage separation (formalizing Step 0.3's recommendation)
+## ADR-016 — Market-data pipeline stage separation (**Accepted — 2026-12-22**)
 
-- **Problem**: `docs/market-data/MARKET_DATA_STRATEGY.md §2` proposed a five-stage pipeline during Step 0.3;
-  it had not yet been recorded as an accepted architectural decision.
-- **Context**: confirmed sound by this review (`MARKET_DATA_ARCHITECTURE.md §1`); no change needed, only
-  formal recording.
-- **Options considered**: (a) record it as an ADR now; (b) leave it only in the Step 0.3 strategy document.
-- **Recommended option**: (a) — promote it to a numbered decision, since it constrains Phase 2 implementation
-  directly and deserves the same traceability as other structural decisions.
-- **Reasons**: keeps `docs/DECISIONS.md`-style traceability for a decision that is just as load-bearing as
-  ADR-009/ADR-010.
-- **Advantages**: a future contributor reviewing ADRs alone (without reading every Step 0.3 document) still
-  finds this decision.
-- **Disadvantages**: none material.
-- **Consequences**: Phase 2 implementation is reviewed against this ADR, not only against the market-data
-  folder's prose.
+- **Status**: **Accepted (2026-12-22)** — owner-approved six-stage market-data pipeline architecture.
+- **Problem**: `docs/market-data/MARKET_DATA_STRATEGY.md §2` proposed a five-stage pipeline during Step 0.3; it had not yet been recorded as an accepted architectural decision.
+- **Approved six-stage architecture (owner-approved 2026-12-22)**:
+  1. **Source Acquisition**
+     - CSV uploads.
+     - Synthetic data.
+     - Appropriately licensed market-data providers.
+     - Provider activation remains subject to **ADR-008** licensing restrictions.
+  2. **Raw Ingestion**
+     - Preserve original payloads where applicable.
+     - Preserve source metadata, source timestamps, source identity, and ingestion attribution.
+     - Do not silently overwrite original source information.
+  3. **Normalization**
+     - Convert incoming data into provider-independent canonical schemas.
+     - Preserve original source timestamps separately from normalized timestamps.
+     - Respect declared timezone, frequency, and bar-label conventions.
+     - Provider-specific response shapes must not leak into the quantitative engine.
+  4. **Data Quality Validation**
+     - Validate duplicates, missing values, ordering, timestamp integrity, and financial-data constraints.
+     - Record validation outcomes and issues.
+     - **Never silently repair** invalid or questionable observations.
+     - **Quarantine or reject** observations according to explicit validation policy.
+  5. **Persistence and Provenance**
+     - Use the approved PostgreSQL architecture from **ADR-010**.
+     - Preserve dataset identity, source attribution, provenance, and validation history.
+     - Maintain traceable dataset and validation records.
+  6. **Historical Retrieval for Analytics**
+     - Only analytically eligible observations may be supplied to quantitative calculations.
+     - Quarantined and rejected observations must never be exposed as valid market data.
+     - Retrieval must preserve dataset identity and provenance.
+- **Non-negotiable boundaries**:
+  - This is a documentation and architecture decision only — **not** implementation authorization.
+  - No pipeline code, tests, dependencies, lockfiles, or CI changes are authorized by this approval.
+  - **ADR-006**, **ADR-007**, **ADR-008**, **ADR-010** remain `Accepted`; **ADR-014** remains `Accepted with Conditions`. *(ADR-018 was subsequently accepted separately on 2026-12-22.)*
+- **Consequences**: Phase 2 implementation is reviewed against this six-stage contract and ADR-010/ADR-008. Earlier references to a five-stage draft pipeline are superseded by this approved six-stage architecture.
 - **Risks**: none beyond the already-assessed market-data risks (R-01/R-02/R-03/R-22).
-- **Reversibility**: fully reversible; low cost to revisit if a provider's constraints demand a different
-  shape (unlikely, since the contract (`PROVIDER_ADAPTER_SPECIFICATION.md`) is provider-agnostic by design).
-- **Implementation phase**: Phase 2.
+- **Reversibility**: fully reversible; low cost to revisit via a superseding ADR if a provider's constraints demand a different shape (unlikely, since the contract is provider-agnostic by design).
+- **Implementation phase**: Phase 2 (pending implementation authorization).
 
 ## ADR-017 — Job execution model v1 (refines ADR-009 with a concrete threshold rule and chunking pattern)
 
@@ -146,24 +166,37 @@ conflicting assumption was found between them.**
 - **Reversibility**: fully reversible (it's a config value).
 - **Implementation phase**: Phase 4.
 
-## ADR-018 — Persistence classification per entity group (formalizes the Task E classification)
+## ADR-018 — Persistence classification per entity group (**Accepted — 2026-12-22**)
 
-- **Problem**: ADR-010 decided the *database engine*; it did not classify which entities are relational vs.
-  JSON vs. artifact-file.
-- **Context**: `DATABASE_AND_PERSISTENCE_ARCHITECTURE.md §1` performed this classification during this review.
-- **Options considered**: (a) decide per-entity ad hoc as each is implemented; (b) record the full
-  classification now as a single reference decision.
-- **Recommended option**: (b).
-- **Reasons**: prevents an inconsistent pattern emerging across Phases 2–9 (e.g., one developer storing a
-  large array in a JSON column out of convenience, which `docs/ARCHITECTURE.md §5` already warns against).
-- **Advantages**: one place to check "where does X live" for any future entity.
-- **Disadvantages**: a genuinely novel future entity type may not fit the existing categories cleanly — in
-  that case, extend this ADR rather than inventing an inconsistent one-off.
-- **Consequences**: migrations written in Phase 2/6/7/9 follow this classification directly.
+- **Status**: **Accepted (2026-12-22)** — owner-approved persistence classification and immutability rules.
+- **Problem**: ADR-010 decided the *database engine* (PostgreSQL + SQLAlchemy 2.x + Alembic); it did not define the entity-group storage/mutability classifications or database-level immutability rules.
+- **Approved classifications (owner-approved 2026-12-22)**:
+
+| Entity | Classification | Approved rule |
+|---|---|---|
+| `Dataset` | Immutable | Identity and original metadata cannot be rewritten |
+| OHLCV observations | Immutable | Persisted observations cannot be updated or deleted |
+| `DataQualityIssue` | Immutable | Original recorded quality issues remain auditable |
+| `ProvenanceRecord` | Immutable | Source attribution cannot be rewritten |
+| `ValidationResult` | Append-only | New results are appended; historical results are never overwritten |
+| `DataImportJob` | Controlled mutable | Lifecycle state changes through explicitly defined transitions |
+| Dataset relationships (`dataset_id`) | Restricted update | `NULL`-to-valid assignment is permitted once; write-once thereafter |
+
+- **Mandatory enforcement principles**:
+  1. PostgreSQL triggers and permissions enforce protected-record immutability, not merely application conventions.
+  2. Current validation status and analytical eligibility are derived from validation results, convention status, and entitlement.
+  3. Historical validation outcomes remain preserved after revalidation.
+  4. Import-job lifecycle changes are auditable and restricted to approved mutable fields.
+  5. Cascading deletion must not silently destroy protected financial-data records.
+  6. Corrections create traceable replacement records or dataset revisions instead of rewriting historical observations.
+- **Consistency & boundaries**:
+  - Fully aligned with **ADR-010** (PostgreSQL storage architecture) and **ADR-016** (six-stage market-data pipeline separation).
+  - Documentation-only decision — **not** implementation authorization. No database models, migrations, triggers, repositories, or application code are authorized by this approval.
+  - All five Phase 2 gating ADRs (`ADR-006`, `ADR-008`, `ADR-010`, `ADR-016`, `ADR-018`) are now `Accepted`; unrelated ADRs remain unchanged.
+- **Consequences**: Migrations and repositories written in Phase 2 (and extended in Phases 4, 6, 7, 9) must follow this classification and enforce immutability at the PostgreSQL layer.
 - **Risks**: low.
-- **Reversibility**: a misclassified entity can be migrated later, at normal migration cost — not a
-  high-reversibility-cost decision.
-- **Implementation phase**: Phase 2 (first models), extended in Phases 4, 6, 7, 9 as those domains add entities.
+- **Reversibility**: a misclassified entity can be changed later only via a superseding ADR and controlled migration, preserving historical audit integrity.
+- **Implementation phase**: Phase 2 (pending implementation authorization), extended in Phases 4, 6, 7, 9 as those domains add entities.
 
 ## ADR-019 — API error and versioning contract (formalizes existing `docs/API_SPECIFICATION.md` conventions)
 
@@ -209,9 +242,9 @@ conflicting assumption was found between them.**
 |---|---|---|---|
 | 014 | Mechanical dependency-direction enforcement | **Accepted with Conditions (2026-12-21)** | 1 |
 | 015 | Quant engine purity contract | Proposed | 1, applied from 3 |
-| 016 | Market-data pipeline stage separation | Proposed | 2 |
+| 016 | Market-data pipeline stage separation (6 stages) | **Accepted (2026-12-22)** | 2 |
 | 017 | Job execution model v1 (threshold + chunking) | Proposed | 4 |
-| 018 | Persistence classification per entity group | Proposed | 2, extended 4/6/7/9 |
+| 018 | Persistence classification per entity group | **Accepted (2026-12-22)** | 2, extended 4/6/7/9 |
 | 019 | API error and versioning contract | Proposed | 1 |
 | 020 | Frontend data-fetching/state split | Proposed | 10 |
 | 021 | See below — ADR-006/ADR-008 relationship clarification | Proposed | 0 (documentation only) |
