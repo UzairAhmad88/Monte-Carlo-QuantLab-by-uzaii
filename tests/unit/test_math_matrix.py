@@ -73,3 +73,30 @@ def test_eigenvalue_tolerance_and_malformed_matrices() -> None:
         validate_square_matrix([[1.0, float("nan")], [0.0, 1.0]])
     with pytest.raises(ValueError, match="infinite"):
         validate_square_matrix([[1.0, float("inf")], [0.0, 1.0]])
+
+
+def test_condition_number_rank_deficiency_scale_invariance_and_ill_conditioning() -> None:
+    # Rank-deficient matrices (including zero matrix, scaled rank-1, and non-symmetric rank-1)
+    for scale in (1e-10, 1.0, 1e10):
+        assert condition_number(scale * np.array([[1.0, 1.0], [1.0, 1.0]])) == math.inf
+    assert condition_number(np.zeros((3, 3))) == math.inf
+    assert condition_number(np.array([[1.0, 2.0], [3.0, 6.0]])) == math.inf
+    assert condition_number(np.array([[1.0, 2.0, 3.0], [2.0, 4.0, 6.0], [0.0, 1.0, 2.0]])) == math.inf
+
+    # Ill-conditioned but numerically full-rank diagonal matrix stays finite and accurate
+    ill = np.diag([1.0, 1e-10])
+    assert condition_number(ill) == pytest.approx(1e10, rel=1e-12)
+    assert math.isfinite(condition_number(ill))
+
+    # Non-symmetric nonsingular matrix preserves finite condition number
+    nonsym = np.array([[2.0, 1.0], [0.0, 1.0]])
+    assert condition_number(nonsym) == pytest.approx(float(np.linalg.cond(nonsym, 2)), rel=1e-12)
+
+    # Tiny BLAS-like perturbation within default tol=max(m,n)*eps*s_max is treated as singular
+    eps = float(np.finfo(np.float64).eps)
+    nearly_zero_eig = np.diag([1.0, 0.5 * eps])
+    assert condition_number(nearly_zero_eig) == math.inf
+    assert math.isfinite(condition_number(nearly_zero_eig, rank_tol=0.0))
+
+    with pytest.raises(ValueError, match="non-negative"):
+        condition_number(np.eye(2), rank_tol=-1e-12)

@@ -10,7 +10,7 @@
 - Pairwise deletion is intentionally **not** used because pairwise-deleted matrices can lose positive semidefiniteness.
 - Zero-variance columns raise `ValueError` in correlation functions (never silently invented).
 - Eigenvalue tolerance default: `DEFAULT_EIGENVALUE_TOL = 1e-10` (distinguishes positive definite, singular PSD, and indefinite matrices).
-- `condition_number` uses NumPy 2-norm by default and returns `+inf` for exact singular matrices.
+- `condition_number` uses NumPy 2-norm by default with SVD-based, scale-invariant numerical-rank detection (`tol = max(m, n) * eps * s_max` unless explicit `rank_tol` is given). Exact and BLAS-rounded rank-deficient matrices return `+inf` consistently across platforms; numerically full-rank matrices (including ill-conditioned ones) return their finite condition number.
 - `cholesky_lower` returns lower-triangular `L` with `L @ L.T == A` and never adds silent diagonal jitter.
 
 ## 3. Deferred Work

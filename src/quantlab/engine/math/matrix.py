@@ -133,12 +133,35 @@ def diagnose_matrix(
     )
 
 
-def condition_number(matrix: Any, *, norm: float | str | None = 2) -> float:
+def condition_number(
+    matrix: Any,
+    *,
+    norm: float | str | None = 2,
+    rank_tol: float | None = None,
+) -> float:
     """Return the matrix condition number under NumPy's ``norm`` convention (default 2-norm).
 
-    Returns ``+inf`` for exact singular matrices.
+    Uses an SVD-based, scale-invariant numerical-rank check (Golub & Van Loan / NumPy
+    convention: ``tol = max(m, n) * eps * s_max`` when ``rank_tol`` is ``None``) so
+    exact and BLAS-rounded rank-deficient matrices return ``+inf`` consistently across
+    platforms. Valid nonsingular (including ill-conditioned but full-rank) matrices
+    return their finite ``np.linalg.cond`` value unchanged.
     """
     arr = validate_square_matrix(matrix)
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        s = np.linalg.svd(arr, compute_uv=False)
+    if not np.all(np.isfinite(s)):
+        raise ValueError("condition_number SVD produced non-finite singular value(s).")
+    s_max = float(s[0])
+    s_min = float(s[-1])
+    if s_max == 0.0:
+        return math.inf
+    if rank_tol is None:
+        tol = float(max(arr.shape)) * float(np.finfo(np.float64).eps) * s_max
+    else:
+        tol = validate_non_negative_scalar(rank_tol, name="rank_tol")
+    if s_min <= tol:
+        return math.inf
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         cond = float(np.linalg.cond(arr, p=norm))
     if math.isnan(cond):
